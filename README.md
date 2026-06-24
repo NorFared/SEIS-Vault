@@ -45,6 +45,25 @@ Set each ESP32 sketch `SERVER_URL` to your laptop IP address, for example:
 #define SERVER_URL "http://192.168.1.20:5000/api/event"
 ```
 
+Also update the sketch WiFi values before flashing:
+
+```cpp
+const char* WIFI_SSID = "YOUR_WIFI_NAME";
+const char* WIFI_PASSWORD = "YOUR_WIFI_PASSWORD";
+```
+
+## Current Hardware Readiness
+
+The desk dock setup is ready for the FYP1 prototype demo after you update WiFi and `SERVER_URL`:
+
+- ESP32 + PN532 reads the card UID.
+- ESP32 posts `dock_tap` events to the laptop SOC app.
+- The SOC app checks assigned desk and prior door entry.
+- The desk relay turns on only when authorization succeeds.
+- When the card is removed, the relay turns off after 30 seconds.
+
+The door ESP32 sketch is also prepared for a second ESP32 + PN532 setup, but physical door lock relay control is still treated as FYP2/final hardware work.
+
 ## Security Rule
 
 Desk power only activates when:
@@ -56,6 +75,54 @@ If a valid card is placed on the desk dock without a door entry today, the app l
 
 ```text
 Dock access without door entry - possible stolen card
+```
+
+## FYP1 Desk-Only Demo
+
+Use this when you only have the desk ESP32 + PN532 + relay hardware. The desk hardware stays real; the door entry is simulated from the laptop.
+
+1. Start the SOC app:
+
+```powershell
+python main.py
+```
+
+2. Flash and run the desk sketch:
+
+```text
+esp32/SEIS_VAULT_DOCK_DESK_ESP32/SEIS_VAULT_DOCK_DESK_ESP32.ino
+```
+
+3. Register your card in `Create Card`. Use `DESK-01` as the desk ID if your sketch still sends `DESK-01`.
+
+4. Prepare the “before door entry” case:
+
+```powershell
+python fyp1_desk_only_demo.py before-door
+```
+
+5. Tap the card on the desk dock. Expected result: desk access is denied, relay stays off, and the dashboard shows an alert for no door entry.
+
+6. Prepare the “after door entry” case:
+
+```powershell
+python fyp1_desk_only_demo.py after-door
+```
+
+7. Tap the same card on the desk dock again. Expected result: desk access is authorized and the relay turns on.
+
+8. Remove the card from the dock. Expected result: after 30 seconds, the relay turns off and the dashboard records card removal / auto-lockout.
+
+To check the current demo state:
+
+```powershell
+python fyp1_desk_only_demo.py status
+```
+
+If you want to use a specific card UID instead of the latest scanned desk card:
+
+```powershell
+python fyp1_desk_only_demo.py after-door --uid 04:A1:B2:C3:D4:55:80
 ```
 
 ## Create Card Workflow
