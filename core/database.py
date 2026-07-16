@@ -20,9 +20,6 @@ def get_connection():
 
 
 def init_database():
-    from core.encrypt import ensure_keys
-
-    ensure_keys()
     with get_connection() as conn:
         conn.executescript(
             """
@@ -99,7 +96,7 @@ def seed_defaults():
                 VALUES (?, ?, ?, ?, ?, ?)
                 """,
                 [
-                    ("EMP001", "Ahmad", "SOC", "04:A1:B2:C3:D4:55:80", "DESK-01", now),
+                    ("EMP001", "Ahmad", "SOC", "04:AC:B9:02:D9:1E:90", "DESK-01", now),
                     ("EMP002", "Nur Aisyah", "IT", "04:11:22:33:44:55:66", "DESK-02", now),
                 ],
             )
@@ -211,11 +208,85 @@ def create_or_update_employee_card(emp_code, name, department, desk_id, card_uid
     return True, "created"
 
 
+def write_eid_card(emp_code, name, department, desk_id, card_uid, replace_existing_desk=False):
+    return create_or_update_employee_card(
+        emp_code,
+        name,
+        department,
+        desk_id,
+        card_uid,
+        replace_existing_desk=replace_existing_desk,
+    )
+
+
+def erase_eid_card(card_uid):
+    card_uid = (card_uid or "").strip().upper()
+    if not card_uid:
+        return False, "Erase failed: no card UID selected."
+
+    now = datetime.now().isoformat(timespec="seconds")
+    archive_suffix = datetime.now().strftime("%Y%m%d%H%M%S")
+    try:
+        with get_connection() as conn:
+            employee = conn.execute(
+                "SELECT * FROM employees WHERE UPPER(card_uid) = UPPER(?) AND status = 'active'",
+                (card_uid,),
+            ).fetchone()
+            if not employee:
+                return False, "Erase failed: card already empty."
+
+            conn.execute(
+                "UPDATE desk_sessions SET ended_at = ?, status = 'closed' WHERE employee_id = ? AND status = 'active'",
+                (now, employee["id"]),
+            )
+            conn.execute(
+                """
+                UPDATE employees
+                SET card_uid = ?, desk_id = ?, status = 'inactive'
+                WHERE id = ?
+                """,
+                (
+                    f"ERASED:{card_uid}:{archive_suffix}",
+                    f"ERASED:{employee['desk_id']}:{archive_suffix}",
+                    employee["id"],
+                ),
+            )
+    except Exception:
+        name = employee["name"] if "employee" in locals() and employee else "Card"
+        return False, f"{name} card failed to erase."
+
+    add_event(
+        "card_erase",
+        employee,
+        card_uid,
+        employee["desk_id"],
+        "soc",
+        "eid_erased",
+        True,
+        "INFO",
+        f"EID card erased for {employee['name']} ({employee['emp_code']})",
+    )
+    return True, "Erase Successful, Card Empty"
+
+
 def eid_card_details(card_uid):
     employee = find_employee_by_card(card_uid)
     if not employee:
         return None
+    add_event(
+        "card_read",
+        employee,
+        card_uid,
+        employee["desk_id"],
+        "soc",
+        "eid_read",
+        True,
+        "INFO",
+        f"EID card read for {employee['name']} ({employee['emp_code']})",
+    )
     return {
+        "Card Type": "MIFARE DESFire EV3",
+        "FYP1 Mode": "UID-linked SOC EID record",
         "Name": employee["name"],
         "Employee ID": employee["emp_code"],
         "Department": employee["department"],
@@ -226,20 +297,21 @@ def eid_card_details(card_uid):
     }
 
 
-def employee_has_door_entry_today(employee_id):
+def employee_has_door_entry_today(employee_id, card_uid):
     today = date.today().isoformat()
     with get_connection() as conn:
         row = conn.execute(
             """
             SELECT 1 FROM events
             WHERE employee_id = ?
+              AND UPPER(card_uid) = UPPER(?)
               AND event_type = 'door_tap'
               AND action = 'access_granted'
               AND authorized = 1
               AND DATE(created_at) = ?
             LIMIT 1
             """,
-            (employee_id, today),
+            (employee_id, card_uid, today),
         ).fetchone()
         return row is not None
 

@@ -80,7 +80,7 @@ def handle_event(payload):
             )
             return {"authorized": False, "action": "relay_off", "reason": "wrong_desk"}
 
-        if not employee_has_door_entry_today(employee["id"]):
+        if not employee_has_door_entry_today(employee["id"], card_uid):
             add_event(
                 "dock_tap",
                 employee,

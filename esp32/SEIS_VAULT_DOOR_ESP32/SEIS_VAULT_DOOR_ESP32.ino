@@ -9,8 +9,8 @@
 #define PN532_IRQ_PIN 4
 #define PN532_RESET_PIN 5
 
-const char* WIFI_SSID = "nohh";
-const char* WIFI_PASSWORD = "A1c56456b";
+const char* WIFI_SSID = "YOUR_WIFI_NAME";
+const char* WIFI_PASSWORD = "YOUR_WIFI_PASSWORD";
 #define SERVER_URL "http://192.168.x.x:5000/api/event"
 
 Adafruit_PN532 doorNFC(PN532_IRQ_PIN, PN532_RESET_PIN, &Wire);

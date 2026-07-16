@@ -1,0 +1,9 @@
+__pycache__/
+*.py[cod]
+*.log
+.pio/
+.vscode/c_cpp_properties.json
+.vscode/launch.json
+database/*.db
+database/*.key
+*.zip

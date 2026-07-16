@@ -10,8 +10,10 @@ from core.database import (
 )
 
 
-DEFAULT_DEMO_UID = "04:A1:B2:C3:D4:55:80"
+DEFAULT_DEMO_UID = "04:AC:B9:02:D9:1E:90"
 DEFAULT_DOOR_UNIT = "DOOR-01"
+TRUE_VALUES = {"true", "1", "yes", "on"}
+FALSE_VALUES = {"false", "0", "no", "off"}
 
 
 def resolve_uid(uid):
@@ -32,6 +34,7 @@ def clear_today_door_entry(card_uid):
 
     today = date.today().isoformat()
     with get_connection() as conn:
+        # ponytail: demo-only reset; for FYP2 use a separate test DB or reversible override flag.
         conn.execute(
             """
             DELETE FROM events
@@ -56,7 +59,7 @@ def clear_today_door_entry(card_uid):
         "INFO",
         f"FYP1 demo reset: cleared today's door-entry state for {employee['name']}",
     )
-    return True, f"Before-door demo ready for {employee['name']}. Now tap the desk dock; it should be denied."
+    return True, f"Door access FALSE for {employee['name']} / {card_uid}. Now tap the desk dock; it should be denied."
 
 
 def simulate_door_entry(card_uid):
@@ -75,7 +78,7 @@ def simulate_door_entry(card_uid):
         "INFO",
         f"FYP1 demo: simulated door access granted for {employee['name']}",
     )
-    return True, f"After-door demo ready for {employee['name']}. Now tap the desk dock; relay should turn on."
+    return True, f"Door access TRUE for {employee['name']} / {card_uid}. Now tap the desk dock; relay should turn on."
 
 
 def show_status(card_uid):
@@ -99,16 +102,38 @@ def show_status(card_uid):
             (employee["id"], card_uid, today),
         ).fetchone()
 
-    state = "AFTER DOOR ENTRY" if row["total"] else "BEFORE DOOR ENTRY"
-    return True, f"{employee['name']} / {card_uid}: {state}"
+    state = "TRUE" if row["total"] else "FALSE"
+    return True, f"Door access is {state} for {employee['name']} / {card_uid}"
+
+
+def parse_command(parts):
+    phrase = " ".join(part.strip().lower().replace("_", "-") for part in parts if part.strip())
+    if phrase in {"before-door", "before door"}:
+        return "set", False
+    if phrase in {"after-door", "after door"}:
+        return "set", True
+    if phrase == "status":
+        return "status", None
+
+    prefix, _, state = phrase.rpartition(" ")
+    prefix = prefix.replace("-", " ")
+    if prefix in {"set door access", "door access"}:
+        if state in TRUE_VALUES:
+            return "set", True
+        if state in FALSE_VALUES:
+            return "set", False
+
+    raise ValueError(
+        "Use: status, before-door, after-door, or set door access true/false"
+    )
 
 
 def main():
     parser = argparse.ArgumentParser(description="FYP1 desk-only demo helper for SEIS-VAULT.")
     parser.add_argument(
-        "mode",
-        choices=["before-door", "after-door", "status"],
-        help="before-door clears today's door entry; after-door simulates a successful door tap; status shows current state.",
+        "command",
+        nargs="+",
+        help='status, before-door, after-door, or set door access "true"/"false".',
     )
     parser.add_argument(
         "--uid",
@@ -119,12 +144,17 @@ def main():
     init_database()
     card_uid = resolve_uid(args.uid)
 
-    if args.mode == "before-door":
-        ok, message = clear_today_door_entry(card_uid)
-    elif args.mode == "after-door":
+    try:
+        action, value = parse_command(args.command)
+    except ValueError as exc:
+        parser.error(str(exc))
+
+    if action == "status":
+        ok, message = show_status(card_uid)
+    elif value:
         ok, message = simulate_door_entry(card_uid)
     else:
-        ok, message = show_status(card_uid)
+        ok, message = clear_today_door_entry(card_uid)
 
     print(message)
     raise SystemExit(0 if ok else 1)

@@ -2,6 +2,7 @@ import customtkinter as ctk
 
 from core.auth import authenticate
 from gui.dashboard import DashboardWindow
+from gui.windowing import center_window
 
 
 class LoginWindow(ctk.CTk):
@@ -10,7 +11,7 @@ class LoginWindow(ctk.CTk):
         ctk.set_appearance_mode("dark")
         ctk.set_default_color_theme("blue")
         self.title("SEIS-VAULT SOC Login")
-        self.geometry("420x360")
+        center_window(self, 420, 360)
         self.resizable(False, False)
 
         self.grid_columnconfigure(0, weight=1)

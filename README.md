@@ -9,6 +9,23 @@ pip install -r requirements.txt
 python main.py
 ```
 
+## Flash From VS Code
+
+This project is configured for PlatformIO.
+
+1. Open this folder in VS Code.
+2. Open `esp32/SEIS_VAULT_DOCK_DESK_ESP32/SEIS_VAULT_DOCK_DESK_ESP32.ino`.
+3. Update `WIFI_SSID`, `WIFI_PASSWORD`, and `SERVER_URL`.
+4. Connect the ESP32 by USB.
+5. Use PlatformIO: Upload.
+
+Terminal equivalent:
+
+```powershell
+python -m platformio run -e seis_vault_dock_desk -t upload
+python -m platformio device monitor -b 115200
+```
+
 Default logins:
 
 - `admin` / `Admin@123`
@@ -36,6 +53,15 @@ The Adafruit PN532 library uses IRQ and RESET pins for I2C mode. For each ESP32,
 - PN532 SCL -> ESP32 GPIO22
 - PN532 IRQ -> ESP32 GPIO4
 - PN532 RST / RESET / RSTPDN -> ESP32 GPIO5
+
+For the desk relay module:
+
+- Relay VCC -> 5V supply
+- Relay GND -> ESP32 GND and 5V supply GND
+- Relay IN1 / CH1 -> ESP32 GPIO27
+- Relay IN2 / CH2 -> ESP32 GPIO14
+- Relay IN3 / CH3 -> ESP32 GPIO12, forced off
+- Relay IN4 / CH4 -> ESP32 GPIO13, forced off
 
 The older combined sketch is still available at `esp32/SEIS_VAULT_ESP32/SEIS_VAULT_ESP32.ino` if you ever want one ESP32 to handle both readers.
 
@@ -95,18 +121,18 @@ esp32/SEIS_VAULT_DOCK_DESK_ESP32/SEIS_VAULT_DOCK_DESK_ESP32.ino
 
 3. Register your card in `Create Card`. Use `DESK-01` as the desk ID if your sketch still sends `DESK-01`.
 
-4. Prepare the “before door entry” case:
+4. Set the demo door-entry condition to false:
 
 ```powershell
-python fyp1_desk_only_demo.py before-door
+python fyp1_desk_only_demo.py set door access false
 ```
 
 5. Tap the card on the desk dock. Expected result: desk access is denied, relay stays off, and the dashboard shows an alert for no door entry.
 
-6. Prepare the “after door entry” case:
+6. Set the demo door-entry condition to true:
 
 ```powershell
-python fyp1_desk_only_demo.py after-door
+python fyp1_desk_only_demo.py set door access true
 ```
 
 7. Tap the same card on the desk dock again. Expected result: desk access is authorized and the relay turns on.
@@ -122,7 +148,7 @@ python fyp1_desk_only_demo.py status
 If you want to use a specific card UID instead of the latest scanned desk card:
 
 ```powershell
-python fyp1_desk_only_demo.py after-door --uid 04:A1:B2:C3:D4:55:80
+python fyp1_desk_only_demo.py set door access true --uid 04:AC:B9:02:D9:1E:90
 ```
 
 ## Create Card Workflow
@@ -131,7 +157,7 @@ python fyp1_desk_only_demo.py after-door --uid 04:A1:B2:C3:D4:55:80
 2. Open `Create Card` from the left navigation bar.
 3. Fill in Name, ID, Department, and DeskID.
 4. Place the MIFARE DESFire EV3 card on the SOC desk dock so the ESP32 sends the card UID.
-5. Press `Use Latest Scan`, then press `Upload`.
+5. Press `Use Latest Scan`, then press `Write EID Card`.
 6. Use `Read EID Card` to display the registered EID data for the scanned card.
 
 Current FYP behavior: the PN532/ESP32 reads the DESFire card UID and the desktop app registers the employee EID record in the database. True DESFire memory writing needs a DESFire file/application write implementation and card keys.
@@ -139,5 +165,5 @@ Current FYP behavior: the PN532/ESP32 reads the DESFire card UID and the desktop
 ## Test Event
 
 ```powershell
-Invoke-RestMethod -Method Post -Uri http://127.0.0.1:5000/api/event -ContentType "application/json" -Body '{"event":"door_tap","card_uid":"04:A1:B2:C3:D4:55:80","unit_id":"DOOR-01","unit_type":"door"}'
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:5000/api/event -ContentType "application/json" -Body '{"event":"door_tap","card_uid":"04:AC:B9:02:D9:1E:90","unit_id":"DOOR-01","unit_type":"door"}'
 ```
